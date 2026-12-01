@@ -49,6 +49,50 @@ export function createWorld(canvas, { lowPower = false } = {}) {
   beam.geometry.translate(0, -22, 0); beam.geometry.rotateZ(Math.PI / 2);
   scene.add(lantern, lampLight, beam);
 
+  // summit flag: black cloth with the 42 logo as chunky pixel art
+  function make42Texture() {
+    const W = 60, H = 40, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#111'; g.fillRect(0, 0, W, H);
+    // the 42 logo's polygons ("4", then the three pieces of the "2")
+    const polys = [
+      [32, 412.6, 362.1, 412.6, 362.1, 578, 526.8, 578, 526.8, 279.1, 197.3, 279.1, 526.8, -51.1, 362.1, -51.1, 32, 279.1],
+      [597.9, 114.2, 762.7, -51.1, 597.9, -51.1],
+      [762.7, 114.2, 597.9, 279.1, 597.9, 443.6, 762.7, 443.6, 762.7, 279.1, 927.4, 114.2, 927.4, -51.1, 762.7, -51.1],
+      [927.4, 279.1, 762.7, 443.6, 927.4, 443.6],
+    ];
+    const minX = 32, minY = -51.1, bw = 927.4 - 32, bh = 578 + 51.1;
+    const k = Math.min(W * 0.72 / bw, H * 0.72 / bh);
+    const ox = (W - bw * k) / 2, oy = (H - bh * k) / 2;
+    g.fillStyle = '#fff';
+    for (const p of polys) {
+      g.beginPath();
+      for (let i = 0; i < p.length; i += 2) g.lineTo(ox + (p[i] - minX) * k, oy + (p[i + 1] - minY) * k);
+      g.closePath(); g.fill();
+    }
+    // snap anti-aliased edges to pure black/white so it reads as pixels
+    const img = g.getImageData(0, 0, W, H);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = img.data[i] > 110 ? 245 : 17;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    }
+    g.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  const FLAG_W = 4.5, FLAG_H = 3;
+  const flagGeo = new THREE.PlaneGeometry(FLAG_W, FLAG_H, 18, 6);
+  flagGeo.translate(FLAG_W / 2, -FLAG_H / 2, 0);   // hang from the top-left corner (the pole)
+  const flagBase = flagGeo.attributes.position.array.slice();
+  const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ map: make42Texture(), side: THREE.DoubleSide, roughness: 0.9 }));
+  flag.castShadow = true;
+  flag.visible = false;
+  scene.add(flag);
+
   // ambient life
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const clouds = new THREE.Group(), gulls = new THREE.Group(), smoke = new THREE.Group();
@@ -149,6 +193,8 @@ export function createWorld(canvas, { lowPower = false } = {}) {
       const lh = L.lighthouse, h = lh.y + 4 - lh.base;
       hotspots.push({ kind: 'lighthouse', box: box(lh.x, lh.base, lh.z, 2.2, 0, h, 2.2), anchor: { x: lh.x, y: lh.y + 5, z: lh.z }, ring: { x: lh.x, y: lh.base + 1.1, z: lh.z, r: 2.8 }, readyAt: lh.t });
     }
+    flag.visible = false;
+    if (L.summit?.pole) flag.position.set(L.summit.pole.x + 0.12, L.summit.pole.y - 0.1, L.summit.pole.z);
     if (L.summit) {
       const s = L.summit;
       hotspots.push({ kind: 'summit', box: box(s.x, s.y, s.z, 3, -5, 3.5, 3), anchor: { x: s.x, y: s.y + 3, z: s.z }, ring: { x: s.x - 1, y: s.y - 3, z: s.z, r: 3 }, readyAt: s.t });
@@ -220,6 +266,21 @@ export function createWorld(canvas, { lowPower = false } = {}) {
     const forest = island.phases.find(p => p.label.startsWith('Growing'))?.end ?? 0;
     cloudMat.opacity = THREE.MathUtils.clamp((T - forest) / 3, 0, 0.92);
     clouds.rotation.y += dt * 0.012;
+
+    // flag unfurls once the pole is up, then waves (more at the free edge)
+    if (L.summit) {
+      const fp = THREE.MathUtils.clamp((T - L.summit.t + 1.2) / 1.2, 0, 1);
+      flag.visible = fp > 0;
+      flag.scale.x = 1 - Math.pow(1 - fp, 3);
+      const fpos = flagGeo.attributes.position.array;
+      for (let i = 0; i < fpos.length; i += 3) {
+        const x = flagBase[i], y = flagBase[i + 1];
+        fpos[i + 2] = Math.sin(x * 1.5 - t * 4 + y * 0.4) * 0.22 * (x / FLAG_W);
+        fpos[i + 1] = y - Math.sin(x * 1.1 - t * 3) * 0.06 * (x / FLAG_W);
+      }
+      flagGeo.attributes.position.needsUpdate = true;
+      flagGeo.computeVertexNormals();
+    }
     for (const g of gulls.children) {
       const u = g.userData;
       g.visible = T > forest;

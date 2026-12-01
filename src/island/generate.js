@@ -392,11 +392,11 @@ export function generate(seed, opts = {}) {
   const peak = world(pk.x, pk.h, pk.z);
   let summit = null;
   T = phase('Planting a flag on the summit', T + 0.2, t0 => {
-    for (let k = 1; k <= 6; k++) add(pk.x, pk.h + k, pk.z, P.log, t0 + k * 0.08, { s: [0.25, 1, 0.25] });
-    for (let dy = 4; dy <= 6; dy++) for (let dx = 1; dx <= 3; dx++)
-      if (!(dy === 4 && dx === 3)) add(pk.x + dx, pk.h + dy, pk.z, 0xff7a45, t0 + 0.6 + dx * 0.08, { s: [1, 1, 0.15], jitter: 0.04 });
-    summit = { ...world(pk.x + 1, pk.h + 4, pk.z), t: t0 + 1 };
-    return t0 + 1.2;
+    // just the pole here: the cloth (with the 42 logo) is drawn by the scene, see world.js
+    const POLE = 8;
+    for (let k = 1; k <= POLE; k++) add(pk.x, pk.h + k, pk.z, P.log, t0 + k * 0.08, { s: [0.25, 1, 0.25] });
+    summit = { ...world(pk.x + 2, pk.h + 5, pk.z), pole: { ...world(pk.x, pk.h + POLE + 1, pk.z) }, t: t0 + POLE * 0.08 + 0.3 };
+    return summit.t + 1.2;
   });
 
   let lighthouse = null;
