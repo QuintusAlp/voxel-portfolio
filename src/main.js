@@ -64,14 +64,16 @@ if (world) {
   if (reduced) world.skip();
 
   // Clickable landmarks, each with a sign above it.
+  // every sign shows only when the camera is this close to it (world units)
+  const SIGN_RANGE = 90;
   // Only the lighthouse for now; the summit, boat and mailbox can get entries here later.
   const LANDMARKS = {
     lighthouse: { label: 'Profile', url: ghUrl },
   };
   const targets = world.hotspots.flatMap(h => {
     if (h.kind === 'house' && h.i < featured.length)
-      return [{ h, label: featured[h.i].name, url: featured[h.i].url, near: 90 }];
-    if (LANDMARKS[h.kind]) return [{ h, ...LANDMARKS[h.kind], near: Infinity }];
+      return [{ h, label: featured[h.i].name, url: featured[h.i].url, near: SIGN_RANGE }];
+    if (LANDMARKS[h.kind]) return [{ h, ...LANDMARKS[h.kind], near: SIGN_RANGE }];
     return [];
   });
   const NAV = { lighthouse: 'lighthouse', summit: 'summit', harbour: 'boat', mailbox: 'mailbox' };
