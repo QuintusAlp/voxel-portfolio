@@ -2,9 +2,10 @@
 // owns the ambient life (sea, clouds, gulls, smoke, lighthouse) and knows
 // which landmarks are clickable ("hotspots").
 import * as THREE from 'three';
-import { WATER, mulberry32 } from './generate.js';
+import { N, WATER, mulberry32 } from './generate.js';
 
-const DROP = 8, DUR = 0.5;
+const DROP = 8, DUR = 0.5, MAXY = 48;
+const C = (N - 1) / 2;
 const DAY = { sky: new THREE.Color(0xbfe3ff), sun: new THREE.Color(0xfff1d6), hemi: new THREE.Color(0xdff1ff), sea: new THREE.Color(0x2f9be0) };
 const DUSK = { sky: new THREE.Color(0xf3a98a), sun: new THREE.Color(0xff9a5a), hemi: new THREE.Color(0xffc3a6), sea: new THREE.Color(0x5a84bd) };
 
@@ -62,6 +63,7 @@ export function createWorld(canvas, { lowPower = false } = {}) {
   const dummy = new THREE.Object3D();
   let island = null, layers = [], T = 0, dusk = 0, highlighted = null;
   let hotspots = [];
+  const solid = new Uint8Array(N * N * MAXY);   // opaque voxels, for line-of-sight tests
 
   function makeSky(rand) {
     clouds.clear(); gulls.clear(); smoke.clear();
@@ -111,6 +113,12 @@ export function createWorld(canvas, { lowPower = false } = {}) {
       scene.add(mesh);
       return { mesh, blocks, next: 0, active: [] };
     });
+    // opaque, full-size voxels block the view; water, glass, flowers and posts don't
+    solid.fill(0);
+    for (const b of gen.blocks) {
+      if (b.m !== 0 || b.s[0] < 0.9 || b.s[1] < 0.9 || b.s[2] < 0.9 || b.y >= MAXY) continue;
+      solid[((b.x + C) * N + (b.z + C)) * MAXY + b.y] = 1;
+    }
     T = -0.6;
     makeSky(mulberry32(seed ^ 0x9e3779b9));
     const L = gen.landmarks;
@@ -119,6 +127,11 @@ export function createWorld(canvas, { lowPower = false } = {}) {
       lantern.position.set(L.lighthouse.x, L.lighthouse.y + 0.5, L.lighthouse.z);
       lampLight.position.copy(lantern.position);
       beam.position.copy(lantern.position);
+      // the lamp is its own mesh, not voxels: block its 2x2 footprint too
+      for (const ox of [-0.5, 0.5]) for (const oz of [-0.5, 0.5]) for (const dy of [-1, 0]) {
+        const gx = L.lighthouse.x + ox + C, gz = L.lighthouse.z + oz + C, gy = L.lighthouse.y + dy;
+        solid[(gx * N + gz) * MAXY + gy] = 1;
+      }
     }
 
     hotspots = [];
@@ -261,6 +274,21 @@ export function createWorld(canvas, { lowPower = false } = {}) {
       ray.far = Infinity;
       if (blocker && blocker.distance < bestD - 1 && !best.box.containsPoint(blocker.point)) return null;
       return best;
+    },
+    /** true if a voxel blocks the straight line between two points */
+    occluded(from, to) {
+      const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+      const len = Math.hypot(dx, dy, dz), step = 0.35;
+      // walk from the target toward the camera, skipping the first unit around the target itself
+      for (let s = 1; s < len; s += step) {
+        const k = s / len;
+        const x = to.x - dx * k, y = to.y - dy * k, z = to.z - dz * k;
+        const gx = Math.floor(x + C + 0.5), gz = Math.floor(z + C + 0.5), gy = Math.floor(y);
+        if (gy >= MAXY) break;                      // above everything: nothing can block from here up
+        if (gx < 0 || gz < 0 || gx >= N || gz >= N || gy < 0) continue;
+        if (solid[(gx * N + gz) * MAXY + gy]) return true;
+      }
+      return false;
     },
     toScreen(p) {
       const v = new THREE.Vector3(p.x, p.y, p.z).project(camera);

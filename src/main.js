@@ -18,7 +18,6 @@ const SEGMENTS = 24;
 $('brand-name').textContent = content.name;
 $('brand-role').textContent = `${content.role} · ${content.school}`;
 $('links').innerHTML = [
-  `<a href="${esc(ghUrl)}" target="_blank" rel="noopener">GitHub</a>`,
   content.linkedin && `<a href="${esc(content.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>`,
   content.email && `<a href="mailto:${esc(content.email)}">Email</a>`,
   content.cv && `<a href="${esc(content.cv)}" target="_blank" rel="noopener">CV</a>`,
@@ -170,7 +169,8 @@ if (world) {
     for (const t of targets) {
       const p = world.toScreen(t.h.anchor);
       const d = world.camera.position.distanceTo(t.h.anchor);
-      const show = world.isReady(t.h) && p.visible && (d < t.near || active === t);
+      const show = world.isReady(t.h) && p.visible && (d < t.near || active === t)
+        && !world.occluded(world.camera.position, t.h.anchor);   // hide signs behind hills, trees, buildings
       t.el.classList.toggle('hide', !show);
       t.el.classList.toggle('on', active === t);
       if (show) t.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
