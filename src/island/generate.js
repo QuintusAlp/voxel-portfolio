@@ -89,7 +89,12 @@ export function generate(seed, opts = {}) {
   };
   const order = [];
   for (let x = 2; x < N - 7; x++) for (let z = 2; z < N - 7; z++) order.push([x, z]);
-  order.sort(() => rand() - 0.5);
+  // Fisher-Yates, not sort(() => rand() - 0.5): engines sort differently, so a
+  // random comparator gave Safari a different island than Chrome.
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
 
   // 2. village first, since it is the part that must fit: flat 5x5 plots on low grass
   const houses = [];
