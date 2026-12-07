@@ -51,14 +51,20 @@ try {
   console.warn('WebGL unavailable, showing the text-only portfolio.', err);
 }
 
+// A new random island on every visit, unless content.seed or ?seed=N picks one.
+// Not every seed fits all the landmarks, so step to the next seed until one does
+// (about half of them fit six houses).
 function pickIsland() {
   const houseRoofs = featured.map(p => langColor(p.language));
-  for (let s = content.seed; s < content.seed + 40; s++) {
+  const asked = parseInt(new URLSearchParams(location.search).get('seed'), 10);
+  const start = Number.isInteger(asked) ? asked : Number.isInteger(content.seed) ? content.seed
+    : crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
+  for (let s = start; s < start + 60; s++) {
     const gen = generate(s, { houseRoofs });
     const L = gen.landmarks;
-    if (L.houses.length >= featured.length && L.lighthouse && L.boat && L.mailbox) return { gen, seed: s };
+    if (L.houses.length >= featured.length && L.lighthouse && L.boat && L.mailbox && L.summit) return { gen, seed: s };
   }
-  return { gen: generate(content.seed, { houseRoofs }), seed: content.seed };
+  return { gen: generate(start, { houseRoofs }), seed: start };
 }
 
 if (world) {

@@ -20,10 +20,12 @@ export default {
   linkedin: 'https://www.linkedin.com/in/quentin-alpesse/',
   cv: '',         // TODO: link to a PDF, e.g. '/cv.pdf' placed in public/
 
-  // The island is generated from this seed; change it to get a different island.
-  seed: 4250,
+  // Every visit grows a new random island (with every landmark on it).
+  // Set a number here to always show the same one; `?seed=1234` in the URL also picks one.
+  seed: null,
 
-  // Repos that get a house in the village, in tour order (max 8).
+  // Each repo pinned on the GitHub profile gets a house, in pin order.
+  // This list is only used if the snapshot has no pinned repos (max 8).
   featured: ['transcendance', 'Webserv', 'MiniRt', 'minishell', 'token-pet', '42-dslr', 'inception', 'philosopher'],
   // Repos never shown anywhere.
   hidden: ['QuintusAlp', 'sarah-birthday', 'tiktok-legal'],

@@ -11,14 +11,20 @@ const OTHER = 0x6b6f78;
 export const langColor = lang => LANG_COLORS[lang] ?? OTHER;
 export const hex = n => `#${n.toString(16).padStart(6, '0')}`;
 
+const withBlurb = r => ({ ...r, blurb: content.blurbs[r.name] || r.description || 'No description yet.' });
+
 export function getProjects() {
   const hidden = new Set(content.hidden.map(n => n.toLowerCase()));
   const repos = (snapshot.repos ?? [])
     .filter(r => !hidden.has(r.name.toLowerCase()))
-    .map(r => ({ ...r, blurb: content.blurbs[r.name] || r.description || 'No description yet.' }));
+    .map(withBlurb);
   const byName = new Map(repos.map(r => [r.name.toLowerCase(), r]));
-  const featured = content.featured.map(n => byName.get(n.toLowerCase())).filter(Boolean).slice(0, 8);
-  const rest = repos.filter(r => !featured.includes(r));
+  // One house per repo pinned on the GitHub profile, in pin order;
+  // content.featured is only used when the snapshot has no pinned repos.
+  const pinned = (snapshot.pinned ?? []).map(r => byName.get(r.name.toLowerCase()) ?? withBlurb(r));
+  const featured = (pinned.length ? pinned : content.featured.map(n => byName.get(n.toLowerCase())).filter(Boolean)).slice(0, 8);
+  const names = new Set(featured.map(r => r.name.toLowerCase()));
+  const rest = repos.filter(r => !names.has(r.name.toLowerCase()));
 
   const counts = {};
   for (const r of repos) if (r.language) counts[r.language] = (counts[r.language] ?? 0) + 1;

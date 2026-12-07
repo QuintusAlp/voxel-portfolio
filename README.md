@@ -1,7 +1,7 @@
 # Voxel portfolio
 
 A portfolio you explore: a voxel island builds itself, then you orbit, pan and zoom around it.
-Every featured GitHub repo is a house with its name on a sign (roof colour = main language);
+Every repo pinned on the GitHub profile is a house with its name on a sign (roof colour = main language);
 click a house to open the repo. The lighthouse carries a **Profile** sign and opens the GitHub
 profile. The nav bar flies the camera to each place: About (lighthouse), Projects (village, with
 ◀ ▶ to step through houses), Skills (summit flag), Journey (pier and boat), Contact (mailbox).
@@ -16,15 +16,21 @@ npm run dev
 
 ## Edit the content
 
-Everything personal is in `src/content.js`: bio, links, journey, which repos get a
-house (`featured`, max 8), which are hidden, and descriptions that override GitHub's.
+Everything personal is in `src/content.js`: bio, links, journey, which repos are hidden,
+and descriptions that override GitHub's.
 
 Projects come from GitHub. `npm run build` (or `npm run fetch:github`) saves a snapshot
-to `src/data/github.json`; the site only reads that file. Set `GITHUB_TOKEN` if you hit
-the API rate limit.
+to `src/data/github.json`; the site only reads that file. The houses are the repos pinned
+on the profile, in pin order. GitHub only lists pins through its GraphQL API, which needs
+a token: the deploy uses the workflow's `GITHUB_TOKEN`, and locally run
+`GITHUB_TOKEN=$(gh auth token) npm run fetch:github`. Without a token the previous pinned
+list is kept; with no pinned repos at all, `featured` in `content.js` picks the houses.
+The site rebuilds daily, so a newly pinned repo gets its house within a day.
 
-`seed` picks the island. If an island can't fit every featured house, the site steps to
-the next seed that does (the footer shows which one it used).
+Every visit grows a new random island. It always has a house per project, the lighthouse,
+the flag on the summit, the pier and boat, and the mailbox: seeds that can't fit them all
+are skipped. Set `seed` in `content.js` to always show the same island, or add
+`?seed=1234` to the URL.
 
 ## Deploy
 
