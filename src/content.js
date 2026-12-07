@@ -16,8 +16,8 @@ export default {
   ],
 
   github: 'QuintusAlp',
-  email: '',      // TODO: e.g. 'hello@yourdomain.com' (left empty so it isn't published by accident)
-  linkedin: '',   // TODO: full LinkedIn URL
+  email: 'quentin.alpesse@gmail.com',
+  linkedin: 'https://www.linkedin.com/in/quentin-alpesse/',
   cv: '',         // TODO: link to a PDF, e.g. '/cv.pdf' placed in public/
 
   // The island is generated from this seed; change it to get a different island.
