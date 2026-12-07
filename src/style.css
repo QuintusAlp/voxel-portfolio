@@ -132,6 +132,95 @@ button { font: inherit; color: inherit; }
 .sign.on::after { background: var(--accent); }
 .sign.hide { opacity: 0; pointer-events: none; }
 
+/* ---- contact letter (mailbox) ---- */
+.mail { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; overflow: hidden; }
+.mail-backdrop {
+  position: absolute; inset: 0; background: rgba(19, 50, 74, 0.26);
+  -webkit-backdrop-filter: blur(6px) saturate(120%); backdrop-filter: blur(6px) saturate(120%);
+  opacity: 0; transition: opacity 0.45s;
+}
+.mail.p1 .mail-backdrop { opacity: 1; }
+.mail-stage {
+  position: relative; width: 420px; height: 680px; flex: none; transform: scale(var(--s, 1));
+  --ey: 110px; --eo: 0; --ly: 0px; --lo: 0; --lsc: 0.72;
+}
+.mail.p1 .mail-stage { --ey: 0px; --eo: 1; }
+.mail.p2 .mail-stage { --lo: 1; }
+.mail.p3 .mail-stage { --ly: -268px; }
+.mail.p4 .mail-stage { --ey: 170px; --eo: 0; --ly: var(--ly-end, -360px); --lsc: 1; }
+.mail.closing .mail-stage { --lo: 0; --lsc: 0.94; }
+.mail.closing .mail-backdrop { opacity: 0; transition-duration: 0.3s; }
+.mail.instant *, .mail.instant *::before, .mail.instant *::after { transition: none !important; animation: none !important; }
+
+/* pixel-art envelope, drawn at 10x: 32px sprites become 320px.
+   back (opened sprite) < letter < front pocket < sealed sprite (shown until the seal breaks) */
+.env {
+  position: absolute; left: 50px; top: 360px; width: 320px; height: 320px;
+  image-rendering: pixelated; image-rendering: crisp-edges; user-select: none; pointer-events: none;
+  transform: translateY(var(--ey)); opacity: var(--eo);
+  transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.4s;
+}
+.mail.p4 .env { transition: transform 0.6s cubic-bezier(0.55, 0, 0.75, 0.3), opacity 0.45s; }
+.env-back { z-index: 1; filter: drop-shadow(0 10px 0 rgba(19, 50, 74, 0.18)); }
+.env-front { z-index: 3; }
+.env-sealed { z-index: 4; filter: drop-shadow(0 10px 0 rgba(19, 50, 74, 0.18)); }
+.mail:not(.p2) .env-back, .mail:not(.p2) .env-front { visibility: hidden; }
+.mail.p2 .env-sealed { visibility: hidden; }
+/* a little hop when the seal breaks */
+.mail.p2 .env { animation: env-hop 0.38s cubic-bezier(0.3, 0.7, 0.4, 1); }
+@keyframes env-hop { 0% { translate: 0 0; } 35% { translate: 0 -14px; } 100% { translate: 0 0; } }
+
+/* the letter starts tucked in the pocket at 72% size, rises out, then grows to full size */
+.mail-slot { position: absolute; left: 0; top: 0; width: 420px; height: 668px; z-index: 2; overflow: hidden; pointer-events: none; }
+.mail.p4 .mail-slot { overflow: visible; }
+.letter {
+  position: absolute; left: 30px; top: 500px; width: 360px; min-height: 250px; max-height: 400px; pointer-events: auto;
+  display: flex; flex-direction: column;
+  padding: 22px 24px 14px; border-radius: 4px; overflow: auto;
+  color: var(--ink);
+  background: #fcf3cf center / cover no-repeat;
+  box-shadow: 0 0 0 2px var(--ink), 6px 6px 0 rgba(19, 50, 74, 0.22), 0 24px 50px rgba(19, 50, 74, 0.25);
+  opacity: var(--lo);
+  transform-origin: 50% 0;
+  transform: translateY(var(--ly)) scale(var(--lsc));
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s;
+}
+.mail:not(.p3) .letter { transition: none; }
+.letter-kicker {
+  margin: 0 0 6px; display: flex; align-items: center; gap: 8px;
+  font: 400 9.5px var(--pixel); text-transform: uppercase; color: var(--accent-deep);
+}
+.letter-kicker .cube { width: 12px; height: 12px; border-radius: 2px; box-shadow: inset -3px -3px 0 rgba(0,0,0,0.18), inset 3px 3px 0 rgba(255,255,255,0.35); }
+.letter h2 { margin: 0 0 4px; font: 400 22px var(--pixel); line-height: 1.15; }
+.letter-intro { margin: 0 0 10px; font-size: 13.5px; color: var(--ink-soft); }
+.letter-list { list-style: none; margin: 0; padding: 0; }
+.letter-list li { display: flex; border-bottom: 2px dotted rgba(19, 50, 74, 0.2); }
+.letter-list a, .letter-list .row {
+  flex: 1; display: flex; align-items: baseline; gap: 10px; padding: 9px 6px;
+  color: inherit; text-decoration: none; border-radius: 3px;
+}
+.letter-list a { transition: background 0.2s; }
+.letter-list a:hover { background: rgba(255, 122, 69, 0.14); }
+.letter-list a:hover .arr { transform: translate(2px, -2px); color: var(--accent-deep); }
+.letter-list .k { flex: none; width: 74px; font: 400 9px var(--pixel); text-transform: uppercase; color: var(--accent-deep); }
+.letter-list .v { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.letter-list .arr { flex: none; font-size: 13px; color: var(--ink-soft); transition: transform 0.15s, color 0.15s; }
+.letter-foot { margin-top: auto; padding-top: 12px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.letter-credit { font-size: 9.5px; color: rgba(19, 50, 74, 0.45); text-decoration: none; }
+.letter-credit:hover { text-decoration: underline; }
+.letter-sign { font: 400 12px var(--pixel); color: var(--ink-soft); }
+
+.mail-close {
+  position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0;
+  display: grid; place-items: center; cursor: pointer; border-radius: 4px;
+  border: 2px solid var(--ink); background: rgba(255, 255, 255, 0.5);
+  box-shadow: 2px 2px 0 rgba(19, 50, 74, 0.25);
+  transition: background 0.15s, color 0.15s, transform 0.1s, box-shadow 0.1s;
+}
+.mail-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: square; }
+.mail-close:hover { background: var(--accent); color: #fff; }
+.mail-close:active { transform: translate(2px, 2px); box-shadow: 0 0 0 rgba(19, 50, 74, 0.25); }
+
 @media (max-width: 760px) {
   .nav { flex-direction: column; align-items: stretch; }
   .nav-right { max-width: none; justify-content: flex-start; }

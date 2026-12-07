@@ -30,3 +30,8 @@ the next seed that does (the footer shows which one it used).
 
 `npm run build` writes a static site to `dist/`. Any static host works
 (GitHub Pages, Netlify, Vercel, Cloudflare Pages).
+
+## Credits
+
+- Envelope sprites (`public/letter/envelope-*.png`, recoloured): [Envelope](https://opengameart.org/content/envelope) by Jordan Irwin (AntumDeluge), [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Letter paper (`public/letter/paper.webp`, resized): [Paper-Textures (seamless)](https://opengameart.org/node/24778) by Leschge, CC0.

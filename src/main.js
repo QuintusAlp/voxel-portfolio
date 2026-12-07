@@ -4,6 +4,7 @@ import { getProjects, langColor, hex } from './projects.js';
 import { generate } from './island/generate.js';
 import { createWorld } from './island/world.js';
 import { createCamera } from './island/camera.js';
+import { createLetter } from './letter.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,6 +37,9 @@ $('fallback').innerHTML = `
   <h2>Contact</h2><p><a href="${esc(contactUrl)}">Get in touch</a> · <a href="${esc(ghUrl)}">GitHub</a></p>`;
 
 const open = url => url.startsWith('mailto:') ? (location.href = url) : window.open(url, '_blank', 'noopener');
+const letter = createLetter(content, ghUrl, { reduced });
+// a landmark either opens a link or runs its own action (the mailbox opens the letter)
+const activate = t => t.action ? t.action() : open(t.url);
 
 // ---------- 3D ----------
 const canvas = $('scene');
@@ -66,9 +70,10 @@ if (world) {
   // Clickable landmarks, each with a sign above it.
   // every sign shows only when the camera is this close to it (world units)
   const SIGN_RANGE = 90;
-  // Only the lighthouse for now; the summit, boat and mailbox can get entries here later.
+  // The summit and boat can get entries here later.
   const LANDMARKS = {
     lighthouse: { label: 'Profile', url: ghUrl },
+    mailbox: { label: 'Contact', action: () => letter.open() },
   };
   const targets = world.hotspots.flatMap(h => {
     if (h.kind === 'house' && h.i < featured.length)
@@ -82,7 +87,7 @@ if (world) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'sign hide'; b.tabIndex = -1;
     b.textContent = t.label;
-    b.onclick = () => open(t.url);
+    b.onclick = () => activate(t);
     b.onpointerenter = () => { hovered = t; };
     b.onpointerleave = () => { if (hovered === t) hovered = null; };
     $('labels').appendChild(b);
@@ -137,7 +142,7 @@ if (world) {
     const tap = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && performance.now() - down.t < 600;
     down = null;
     const t = tap && pickTarget(e.clientX, e.clientY);
-    if (t) open(t.url);
+    if (t) activate(t);
   });
 
   const resize = () => world.resize(innerWidth, innerHeight);
@@ -148,8 +153,8 @@ if (world) {
   const bar = [...$('build-bar').children];
   const hint = $('hint');
   hint.innerHTML = coarse
-    ? '<b>Drag</b> to orbit · <b>Pinch</b> to zoom · <b>Tap</b> a house or the lighthouse to open it'
-    : '<b>Drag</b> to orbit · <b>Right-drag</b> to pan · <b>Scroll</b> to zoom · <b>Click</b> a house or the lighthouse to open it';
+    ? '<b>Drag</b> to orbit · <b>Pinch</b> to zoom · <b>Tap</b> a house, the lighthouse or the mailbox to open it'
+    : '<b>Drag</b> to orbit · <b>Right-drag</b> to pan · <b>Scroll</b> to zoom · <b>Click</b> a house, the lighthouse or the mailbox to open it';
   let finished = false;
 
   let last = performance.now();
