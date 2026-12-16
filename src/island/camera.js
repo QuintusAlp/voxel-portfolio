@@ -63,6 +63,24 @@ export function createCamera(camera, dom, landmarks) {
   camera.position.copy(start.pos).add(v(40, 30, 40));
   controls.target.copy(start.look);
 
+  // After a focus (house, lighthouse…) the orbit pivot sits on that spot. Zooming out
+  // slides the pivot back to the island centre, so the wide view turns around the
+  // middle again. Orbiting and panning never change the distance, so they're untouched.
+  const ISLAND_CENTER = start.look.clone();
+  const OVERVIEW_DIST = start.pos.distanceTo(start.look);
+  const shift = new Vector3();
+  let lastDist = camera.position.distanceTo(controls.target);
+  function recenterOnZoomOut() {
+    const d = camera.position.distanceTo(controls.target);
+    if (d > lastDist + 1e-3) {
+      const f = MathUtils.clamp((d - lastDist) / Math.max(OVERVIEW_DIST - lastDist, 15), 0, 1);
+      shift.subVectors(ISLAND_CENTER, controls.target).multiplyScalar(f);
+      controls.target.add(shift);
+      camera.position.add(shift);
+    }
+    lastDist = d;
+  }
+
   let flight = null;
   function flyTo(view, duration = 1.8) {
     const goal = typeof view === 'number' ? houseView(view) : views[view]();
@@ -85,6 +103,7 @@ export function createCamera(camera, dom, landmarks) {
         controls.target.lerpVectors(flight.from.look, flight.goal.look, e);
         camera.lookAt(controls.target);
         if (flight.t >= 1) flight = null;
+        lastDist = camera.position.distanceTo(controls.target);
         return;
       }
       // keep panning on the island
@@ -92,6 +111,7 @@ export function createCamera(camera, dom, landmarks) {
       if (r > 75) { t.x *= 75 / r; t.z *= 75 / r; }
       t.y = MathUtils.clamp(t.y, 0, 40);
       controls.update(dt);
+      recenterOnZoomOut();
     },
   };
 }
