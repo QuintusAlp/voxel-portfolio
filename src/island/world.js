@@ -336,12 +336,13 @@ export function createWorld(canvas, { lowPower = false } = {}) {
       if (blocker && blocker.distance < bestD - 1 && !best.box.containsPoint(blocker.point)) return null;
       return best;
     },
-    /** true if a voxel blocks the straight line between two points */
-    occluded(from, to) {
+    /** true if a voxel blocks the straight line between two points.
+     *  `skip`: ignore voxels this close to `to` (the target's own walls and roof) */
+    occluded(from, to, skip = 1) {
       const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
       const len = Math.hypot(dx, dy, dz), step = 0.35;
-      // walk from the target toward the camera, skipping the first unit around the target itself
-      for (let s = 1; s < len; s += step) {
+      // walk from the target toward the camera, skipping the space around the target itself
+      for (let s = skip; s < len; s += step) {
         const k = s / len;
         const x = to.x - dx * k, y = to.y - dy * k, z = to.z - dz * k;
         const gx = Math.floor(x + C + 0.5), gz = Math.floor(z + C + 0.5), gy = Math.floor(y);

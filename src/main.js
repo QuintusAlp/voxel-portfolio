@@ -70,7 +70,7 @@ function pickIsland() {
 if (world) {
   const { gen, seed } = pickIsland();
   world.load(gen, seed);
-  const cam = createCamera(world.camera, canvas, gen.landmarks);
+  const cam = createCamera(world.camera, canvas, gen.landmarks, { occluded: world.occluded });
   if (reduced) world.skip();
 
   // Clickable landmarks, each with a sign above it.

@@ -7,7 +7,7 @@ const v = (x, y, z) => new Vector3(x, y, z);
 const outward = p => { const l = Math.hypot(p.x, p.z) || 1; return { x: p.x / l, z: p.z / l }; };
 const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-export function createCamera(camera, dom, landmarks) {
+export function createCamera(camera, dom, landmarks, { occluded = null } = {}) {
   const { lighthouse, houses, peak, boat, mailbox } = landmarks;
   const village = houses.length
     ? houses.reduce((a, h) => a.add(v(h.center.x, h.center.y, h.center.z)), v(0, 0, 0)).divideScalar(houses.length)
@@ -48,6 +48,37 @@ export function createCamera(camera, dom, landmarks) {
     return { pos: c.clone().add(v(ox * 17 + oz * 5, 25, oz * 17 - ox * 5)), look: c.clone().add(v(0, 0, 0)) };
   };
 
+  // What each view must actually show: points on the subject, and how close to each point
+  // a voxel may sit before it counts as an obstacle (the subject's own walls and roof).
+  const subjects = {
+    village: () => houses.map(h => ({ p: v(h.center.x, h.center.y + 4, h.center.z), skip: 4.5 })),
+    lighthouse: () => lighthouse ? [{ p: v(lighthouse.x, lighthouse.y, lighthouse.z), skip: 2.5 }] : [],
+    summit: () => [{ p: v(peak.x, peak.y, peak.z), skip: 4 }],
+    harbour: () => boat ? [{ p: v(boat.x, boat.y + 1, boat.z), skip: 3.5 }] : [],
+    mailbox: () => mailbox ? [{ p: v(mailbox.x, mailbox.y, mailbox.z), skip: 2 }] : [],
+  };
+  const houseSubject = i => houses[i] ? [{ p: v(houses[i].center.x, houses[i].center.y + 4, houses[i].center.z), skip: 4.5 }] : [];
+
+  // Keep the designed angle when nothing is in the way; otherwise turn around the subject
+  // and/or rise above it until no hill, tree or building hides it.
+  const ANGLES = [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180];
+  const RISES = [{ up: 1, out: 1 }, { up: 1.5, out: 0.9 }, { up: 2.2, out: 0.75 }];
+  const candidates = ANGLES.flatMap(a => RISES.map((r, k) => ({ a: a * Math.PI / 180, ...r, cost: Math.abs(a) / 30 + k * 2.5 })))
+    .sort((x, y) => x.cost - y.cost);
+  function unobstructed(goal, points) {
+    if (!occluded || !points.length) return goal;
+    const off = goal.pos.clone().sub(goal.look);
+    let best = null, bestSeen = -1;
+    for (const c of candidates) {
+      const cos = Math.cos(c.a), sin = Math.sin(c.a);
+      const pos = goal.look.clone().add(v((off.x * cos - off.z * sin) * c.out, off.y * c.up, (off.x * sin + off.z * cos) * c.out));
+      const seen = points.filter(({ p, skip }) => !occluded(pos, p, skip)).length;
+      if (seen === points.length) return { pos, look: goal.look };
+      if (seen > bestSeen) { bestSeen = seen; best = pos; }
+    }
+    return { pos: best, look: goal.look };
+  }
+
   const controls = new OrbitControls(camera, dom);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
@@ -83,7 +114,9 @@ export function createCamera(camera, dom, landmarks) {
 
   let flight = null;
   function flyTo(view, duration = 1.8) {
-    const goal = typeof view === 'number' ? houseView(view) : views[view]();
+    const goal = typeof view === 'number'
+      ? unobstructed(houseView(view), houseSubject(view))
+      : unobstructed(views[view](), subjects[view]?.() ?? []);
     const from = { pos: camera.position.clone(), look: controls.target.clone() };
     const dist = from.pos.distanceTo(goal.pos);
     flight = { from, goal, t: 0, duration: duration * MathUtils.clamp(dist / 80, 0.6, 1.3), lift: Math.min(35, dist * 0.3) };
