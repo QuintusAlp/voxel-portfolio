@@ -20,10 +20,6 @@ export default {
   linkedin: 'https://www.linkedin.com/in/quentin-alpesse/',
   cv: '',         // TODO: link to a PDF, e.g. '/cv.pdf' placed in public/
 
-  // Every visit grows a new random island (with every landmark on it).
-  // Set a number here to always show the same one; `?seed=1234` in the URL also picks one.
-  seed: null,
-
   // Each repo pinned on the GitHub profile gets a house, in pin order.
   // This list is only used if the snapshot has no pinned repos (max 8).
   featured: ['transcendance', 'Webserv', 'MiniRt', 'minishell', 'token-pet', '42-dslr', 'inception', 'philosopher'],

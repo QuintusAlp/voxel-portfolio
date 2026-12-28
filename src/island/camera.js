@@ -8,10 +8,15 @@ const outward = p => { const l = Math.hypot(p.x, p.z) || 1; return { x: p.x / l,
 const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 export function createCamera(camera, dom, landmarks, { occluded = null } = {}) {
-  const { lighthouse, houses, peak, boat, mailbox } = landmarks;
-  const village = houses.length
-    ? houses.reduce((a, h) => a.add(v(h.center.x, h.center.y, h.center.z)), v(0, 0, 0)).divideScalar(houses.length)
-    : v(0, 8, 0);
+  let lighthouse, houses, peak, boat, mailbox, village;
+  /** point the views at another island's landmarks */
+  function setLandmarks(l) {
+    ({ lighthouse, houses, peak, boat, mailbox } = l);
+    village = houses.length
+      ? houses.reduce((a, h) => a.add(v(h.center.x, h.center.y, h.center.z)), v(0, 0, 0)).divideScalar(houses.length)
+      : v(0, 8, 0);
+  }
+  setLandmarks(landmarks);
 
   // viewpoint name -> { pos, look }
   const views = {
@@ -126,6 +131,7 @@ export function createCamera(camera, dom, landmarks, { occluded = null } = {}) {
   return {
     controls,
     flyTo,
+    setLandmarks,
     get flying() { return !!flight; },
     update(dt) {
       if (flight) {

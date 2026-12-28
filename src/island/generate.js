@@ -1,12 +1,12 @@
 // Island generator: returns every voxel with the time it should land, plus the
 // positions of landmarks (lighthouse, houses, peak, boat) for the camera tour.
-// Pure function of the seed; no Three.js scene code in here.
+// Pure function of the season (its seed and look); no Three.js scene code in here.
 import { Color } from 'three';
 
 export const N = 100;      // grid width in voxels
 export const WATER = 5;    // sea surface height
 
-const P = {
+const BASE = {   // a season's palette overrides these
   seabed: 0xc9b27a, sand: 0xf0dc9a, wetsand: 0xd9c184, grass: 0x6cc04a, drygrass: 0x9cc456, deepgrass: 0x4a9a3c,
   dirt: 0x8a5a33, stone: 0x8e939a, darkstone: 0x6b7078, moss: 0x6f8a5a, snow: 0xf7fbff, clay: 0xb59a76,
   trunk: 0x6e4a2a, birch: 0xe8e4da, leaf: 0x4fae3c, oak: 0x3f9636, pine: 0x2f7d3a, blossom: 0xf4a6c6, palm: 0x58b848,
@@ -16,6 +16,7 @@ const P = {
 };
 const FLOWERS = [0xff5a5a, 0xffd23f, 0xb07cff, 0xffffff, 0xff9ad5, 0x5ab0ff];
 const CORAL = [0xff7f6e, 0xffb347, 0xe86fa8, 0xa37de0, 0x4fd1c5];
+const LITTER = [0xd9672b, 0xe6a83a, 0xa8432a, 0xc98a3a];
 const ROOFS = [0xb6463a, 0x3f6fb0, 0x5f8a3e, 0x8a4a2c, 0x6a4c93];
 const WALLS = [0xc49a6c, 0xe0c9a0, 0xb5835a, 0xd8d2c4];
 
@@ -42,12 +43,13 @@ const mix = (a, b, t) => [16, 8, 0].reduce((acc, s) => {
 }, 0);
 
 /**
- * @param {number} seed
+ * @param {object} season  an entry of SEASONS, see seasons.js
  * @param {{ houseRoofs?: number[] }} opts  one roof colour per wanted house (max 8)
  */
-export function generate(seed, opts = {}) {
+export function generate(season, opts = {}) {
+  const P = { ...BASE, ...season.palette };
   const wantHouses = Math.min(8, opts.houseRoofs?.length ?? 5);
-  const rand = mulberry32(seed);
+  const rand = mulberry32(season.seed);
   const pick = arr => arr[Math.floor(rand() * arr.length)];
   const fbm = makeNoise(rand);
   const ox = rand() * 100, oz = rand() * 100;
@@ -180,6 +182,30 @@ export function generate(seed, opts = {}) {
     const [bx, bz] = cell(0, 1);
     if (ok && hAt(bx, bz) >= WATER && hAt(bx, bz) <= WATER + 1) { pier = { cell, dir }; break; }
   }
+  const nearPier = new Set();
+  if (pier) {
+    for (let i = -1; i <= L + 3; i++) for (let j = -2; j <= 7; j++) nearPier.add(pier.cell(i, j).join());
+    reserve(...pier.cell(0, 0), 1, 1, 1);   // nothing grows where the pier meets the beach
+  }
+
+  // 6. spots for the season's own props, on level ground, before trees take the room
+  const props = [];
+  const findProps = (count, size, near, minH, maxH) => {
+    for (const [x, z] of order) {
+      if (props.length >= count) return;
+      const h = hAt(x, z);
+      if (h < minH || h > maxH || !freeRect(x, z, size, size, 1)) continue;
+      if (near && Math.hypot(x - near.x, z - near.z) > 16) continue;
+      let flat = true;
+      for (let dx = 0; dx < size; dx++) for (let dz = 0; dz < size; dz++) if (hAt(x + dx, z + dz) !== h) flat = false;
+      if (!flat) continue;
+      props.push({ x, z, h });
+      reserve(x, z, size, size, 1);
+    }
+  };
+  if (season.prop === 'snowman') findProps(1, 3, houses[0], WATER + 2, 18);
+  if (season.prop === 'pumpkins') findProps(9, 1, houses[0], WATER + 2, 18);
+  if (season.prop === 'parasols') findProps(7, 3, null, WATER, WATER + 1);
 
   // ---- voxel list ----
   const blocks = [], taken = new Set();
@@ -193,6 +219,10 @@ export function generate(seed, opts = {}) {
     blocks.push({ x: x - center, y, z: z - center, c, t, s, oy: o.oy ?? s[1] / 2, m: o.m ?? 0 });
     return true;
   };
+  // free-standing detail: x, y, z is the centre of the box, off the voxel grid
+  const detail = (x, y, z, s, hex, t) =>
+    blocks.push({ x: x - center, y, z: z - center, c: new Color(hex), t, s, oy: 0, m: 0 });
+  const caps = [];   // leaves and roofs that snow can settle on
   const phases = [];
   const phase = (label, start, fn) => { const end = fn(start); phases.push({ label, start, end }); return end; };
 
@@ -212,6 +242,7 @@ export function generate(seed, opts = {}) {
         else if (h <= WATER + 1) hex = top && h === WATER ? P.wetsand : P.sand;
         else if (top) {
           if (h >= 27) hex = P.snow;
+          else if (h >= 19 && season.rockSnow && rand() < season.rockSnow) hex = P.snow;
           else if (h >= 24) hex = rand() < (h - 23) / 4 ? P.snow : P.stone;
           else if (h >= 19) hex = rand() < 0.25 ? P.moss : P.stone;
           else hex = mix(mix(P.grass, P.drygrass, Math.max(0, (0.5 - wet) * 2.5)), P.deepgrass, Math.max(0, (h - 10) / 9));
@@ -229,9 +260,9 @@ export function generate(seed, opts = {}) {
     let end = t0;
     for (const { x, z } of pondCells) for (let y = hAt(x, z) + 1; y <= pond.level; y++) {
       const t = t0 + (y - pond.level + 4) * 0.18 + rand() * 0.2;
-      add(x, y, z, P.pond, t, { m: 1, jitter: 0.04 }); end = Math.max(end, t);
+      add(x, y, z, P.pond, t, { m: season.frozen ? 0 : 1, jitter: 0.04 }); end = Math.max(end, t);
     }
-    for (const { x, z } of pondCells) if (rand() < 0.14)
+    if (!season.frozen) for (const { x, z } of pondCells) if (rand() < 0.14)
       add(x, pond.level + 1, z, P.lily, end + rand() * 0.4, { s: [0.7, 0.08, 0.7], oy: 0.04 });
     return end + 0.5;
   });
@@ -256,6 +287,7 @@ export function generate(seed, opts = {}) {
     const h = hAt(x, z);
     if (h < WATER || !freeRect(x - 2, z - 2, 5, 5)) continue;   // keep crowns off buildings
     const beach = h <= WATER + 1;
+    if (beach && !season.trees.beach) continue;
     if (beach ? rand() > 0.025 : (h >= 21 || rand() > 0.07)) continue;
     if (trees.some(t => Math.abs(t.x - x) < 4 && Math.abs(t.z - z) < 4)) continue;
     trees.push({ x, z, h, beach });
@@ -265,10 +297,10 @@ export function generate(seed, opts = {}) {
     trees.forEach((tr, i) => {
       const start = t0 + i * 0.035;
       const { x, z, h } = tr;
-      const kind = tr.beach ? 'palm' : h >= 14 ? 'pine' : (r => r < 0.12 ? 'blossom' : r < 0.3 ? 'birch' : r < 0.55 ? 'oak' : 'leaf')(rand());
-      const leafHex = mix(P[kind === 'birch' ? 'leaf' : kind], 0xffe066, rand() * 0.18);
+      const kind = tr.beach ? season.trees.beach : h >= 14 ? 'pine' : (r => season.trees.low.find(([, upTo]) => r < upTo)[0])(rand());
+      const leafHex = mix(season.leaves?.[kind] ? pick(season.leaves[kind]) : P[kind === 'birch' ? 'leaf' : kind], 0xffe066, rand() * 0.18);
       const trunkHex = kind === 'birch' ? P.birch : P.trunk;
-      const trunkH = { pine: 5, oak: 5, palm: 6, birch: 5, leaf: 3, blossom: 3 }[kind] + Math.floor(rand() * 3);
+      const trunkH = { pine: 5, oak: 5, palm: 6, birch: 5, leaf: 3, blossom: 3, bare: 4 }[kind] + Math.floor(rand() * 3);
       let tx = x, tz = z;
       const lean = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(rand() * 4)];
       for (let k = 1; k <= trunkH; k++) {
@@ -276,8 +308,19 @@ export function generate(seed, opts = {}) {
         add(tx, h + k, tz, trunkHex, start + k * 0.08, kind === 'birch' && rand() < 0.3 ? { jitter: 0.35 } : {});
       }
       const top = h + trunkH, ls = start + trunkH * 0.08;
-      const leaf = (dx, dy, dz, t) => add(tx + dx, top + dy, tz + dz, leafHex, t, { jitter: 0.1 });
-      if (kind === 'palm') {
+      const leaf = (dx, dy, dz, t) => {
+        if (add(tx + dx, top + dy, tz + dz, leafHex, t, { jitter: 0.1 })) caps.push([tx + dx, top + dy, tz + dz]);
+      };
+      if (kind === 'bare') {
+        // leafless: branches reach out two voxels, then turn up
+        for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (rand() < 0.15) continue;
+          const y = top - Math.floor(rand() * 3), arm = [ax ? 1 : 0.35, 0.35, az ? 1 : 0.35];
+          for (let k = 1; k <= 2; k++) add(tx + ax * k, y, tz + az * k, trunkHex, ls + k * 0.08, { s: arm });
+          add(tx + ax * 2, y + 1, tz + az * 2, trunkHex, ls + 0.24, { s: [0.35, 1.4, 0.35], oy: 0.35 });
+        }
+        add(tx, top + 1, tz, trunkHex, ls, { s: [0.45, 1, 0.45] });
+      } else if (kind === 'palm') {
         leaf(0, 1, 0, ls);
         for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]])
           for (let k = 1; k <= 3; k++) leaf(ax * k, k === 3 ? 0 : 1, az * k, ls + k * 0.08);
@@ -305,7 +348,8 @@ export function generate(seed, opts = {}) {
     return end;
   });
 
-  T = phase('Scattering boulders and wildflowers', T + 0.2, t0 => {
+  const { flowers, tufts, litter } = season.cover;
+  T = phase(flowers ? 'Scattering boulders and wildflowers' : 'Scattering boulders', T + 0.2, t0 => {
     let end = t0;
     for (let x = 0; x < N; x++) for (let z = 0; z < N; z++) {
       const h = hAt(x, z);
@@ -316,10 +360,12 @@ export function generate(seed, opts = {}) {
         for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) if (rand() < 0.45 && hAt(x + dx, z + dz) === h)
           add(x + dx, h + 1, z + dz, rand() < 0.4 ? P.moss : P.cobble, t + 0.1);
         if (rand() < 0.4) add(x, h + 2, z, P.cobble, t + 0.2);
-      } else if (h < 19 && r < 0.045) {
+      } else if (h < 19 && r < 0.007 + flowers) {
         add(x, h + 1, z, pick(FLOWERS), t, { s: [0.32, 0.32, 0.32], oy: 0.38, jitter: 0.02 });
-      } else if (h < 19 && r < 0.11) {
+      } else if (h < 19 && r < 0.007 + flowers + tufts) {
         add(x, h + 1, z, mix(P.deepgrass, P.drygrass, rand() * 0.5), t, { s: [0.55, 0.3 + rand() * 0.25, 0.55] });
+      } else if (h < 19 && r < 0.007 + flowers + tufts + litter) {
+        add(x, h + 1, z, pick(LITTER), t, { s: [0.8, 0.1, 0.7] });
       }
       end = Math.max(end, t + 0.3);
     }
@@ -342,7 +388,10 @@ export function generate(seed, opts = {}) {
       }
       for (let k = 0; k <= 3; k++) {
         const y = base + 4 + k, t = s + 0.8 + k * 0.2;
-        for (let dx = -1; dx <= 5; dx++) for (const dz of new Set([-1 + k, 5 - k])) add(x + dx, y, z + dz, roof, t + rand() * 0.08, { jitter: 0.05 });
+        for (let dx = -1; dx <= 5; dx++) for (const dz of new Set([-1 + k, 5 - k])) {
+          add(x + dx, y, z + dz, roof, t + rand() * 0.08, { jitter: 0.05 });
+          if (k > 0) caps.push([x + dx, y, z + dz]);   // the eaves stay bare, to show the roof colour
+        }
         for (let dz = k; dz <= 4 - k; dz++) for (const dx of [0, 4]) add(x + dx, y, z + dz, wall, t, { jitter: 0.06 });
       }
       for (let y = base + 5; y <= base + 8; y++) add(x + 3, y, z + 1, P.cobble, s + 1.6 + (y - base) * 0.05);
@@ -362,6 +411,40 @@ export function generate(seed, opts = {}) {
       end = Math.max(end, s + 2.2);
     });
     return end;
+  });
+
+  if (season.snowCaps) T = phase('Letting the snow settle', T + 0.1, t0 => {
+    for (const [x, y, z] of caps) add(x, y + 1, z, P.snow, t0 + rand() * 1.4, { s: [1, 0.3, 1], jitter: 0.03 });
+    return t0 + 1.7;
+  });
+
+  if (props.length) T = phase({ snowman: 'Building a snowman', pumpkins: 'Picking pumpkins', parasols: 'Opening the parasols' }[season.prop], T + 0.1, t0 => {
+    props.forEach(({ x, z, h }, i) => {
+      const g = h + 1, t = t0 + i * 0.12;   // g: ground level
+      if (season.prop === 'snowman') {
+        const cx = x + 1, cz = z + 1;
+        detail(cx, g + 0.75, cz, [1.9, 1.5, 1.9], P.snow, t);
+        detail(cx, g + 2.05, cz, [1.45, 1.1, 1.45], P.snow, t + 0.2);
+        detail(cx, g + 3.1, cz, [1.05, 1, 1.05], P.snow, t + 0.4);
+        detail(cx, g + 2.6, cz, [1.2, 0.25, 1.2], P.red, t + 0.6);                 // scarf
+        detail(cx, g + 3.05, cz - 0.8, [0.18, 0.18, 0.6], 0xf08a2c, t + 0.7);       // carrot
+        for (const e of [-0.25, 0.25]) detail(cx + e, g + 3.3, cz - 0.53, [0.16, 0.16, 0.08], P.rail, t + 0.7);
+        for (const e of [-1, 1]) detail(cx + e * 1.2, g + 2.2, cz, [1, 0.15, 0.15], P.trunk, t + 0.6);
+        detail(cx, g + 3.65, cz, [1.4, 0.14, 1.4], P.rail, t + 0.8);               // hat
+        detail(cx, g + 4.05, cz, [0.85, 0.7, 0.85], P.rail, t + 0.9);
+      } else if (season.prop === 'pumpkins') {
+        const s = 0.6 + rand() * 0.45;
+        detail(x, g + s * 0.4, z, [s, s * 0.8, s], 0xe8792a, t);
+        detail(x, g + s * 0.9, z, [0.16, 0.25, 0.16], 0x5f7a35, t + 0.1);
+      } else {
+        const cx = x + 1, cz = z + 1, hex = [0xe8503f, 0x2f8fd0, 0xf2b632][i % 3];
+        detail(cx, g + 1.6, cz, [0.18, 3.2, 0.18], P.white, t);
+        for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++)
+          detail(cx + dx, g + (dx || dz ? 3.05 : 3.25), cz + dz, [1, 0.25, 1], (dx + dz) % 2 ? P.white : hex, t + 0.3);
+        detail(cx + 0.7, g + 0.06, cz, [0.9, 0.12, 2], hex, t + 0.5);   // towel
+      }
+    });
+    return t0 + props.length * 0.12 + 1;
   });
 
   let boat = null;
@@ -389,6 +472,20 @@ export function generate(seed, opts = {}) {
     }
     boat = { ...world(mx, WATER + 2, mz), dir: pier.dir };
     return bs + 1.5;
+  });
+
+  if (season.frozen) T = phase('Freezing the shallows', T + 0.1, t0 => {
+    // ice floes drift clear of the pier and boat
+    const spots = order.filter(([x, z]) => hAt(x, z) >= 0 && hAt(x, z) <= WATER - 3).slice(0, 34);
+    for (const [cx, cz] of spots) {
+      const R = 1 + rand() * 1.6, t = t0 + rand() * 0.8;
+      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+        const x = cx + dx, z = cz + dz;
+        if (Math.hypot(dx, dz) > R || hAt(x, z) >= WATER - 1 || nearPier.has(`${x},${z}`)) continue;
+        add(x, WATER, z, 0xe8f4fb, t, { s: [1, 0.5, 1], oy: 0.05, jitter: 0.03 });
+      }
+    }
+    return t0 + 1.1;
   });
 
   // a flag on the highest point marks the skills landmark

@@ -6,10 +6,8 @@ import { N, WATER, mulberry32 } from './generate.js';
 
 const DROP = 8, DUR = 0.5, MAXY = 48;
 const C = (N - 1) / 2;
-const DAY = { sky: new THREE.Color(0xbfe3ff), sun: new THREE.Color(0xfff1d6), hemi: new THREE.Color(0xdff1ff), sea: new THREE.Color(0x2f9be0) };
-const DUSK = { sky: new THREE.Color(0xf3a98a), sun: new THREE.Color(0xff9a5a), hemi: new THREE.Color(0xffc3a6), sea: new THREE.Color(0x5a84bd) };
 
-export function createWorld(canvas, { lowPower = false } = {}) {
+export function createWorld(canvas, { lowPower = false, reduced = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowPower });
   renderer.setPixelRatio(Math.min(devicePixelRatio, lowPower ? 1.5 : 2));
   renderer.shadowMap.enabled = true;
@@ -17,12 +15,12 @@ export function createWorld(canvas, { lowPower = false } = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
-  scene.background = DAY.sky.clone();
-  scene.fog = new THREE.Fog(DAY.sky.clone(), 170, 380);
+  scene.background = new THREE.Color();   // colours come from the season, see setDusk
+  scene.fog = new THREE.Fog(0xffffff, 170, 380);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 900);
 
-  const hemi = new THREE.HemisphereLight(DAY.hemi.clone(), 0x5a7a4a, 1.1);
-  const sun = new THREE.DirectionalLight(DAY.sun.clone(), 2.3);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1.1);
+  const sun = new THREE.DirectionalLight(0xffffff, 2.3);
   sun.position.set(60, 90, 35);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(lowPower ? 2048 : 4096);
@@ -35,7 +33,7 @@ export function createWorld(canvas, { lowPower = false } = {}) {
   const waterGeo = new THREE.PlaneGeometry(460, 460, seg, seg);
   waterGeo.rotateX(-Math.PI / 2);
   const waterBase = waterGeo.attributes.position.array.slice();
-  const waterMat = new THREE.MeshStandardMaterial({ color: DAY.sea.clone(), transparent: true, opacity: 0.7, roughness: 0.25, metalness: 0.1, flatShading: true });
+  const waterMat = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.7, roughness: 0.25, metalness: 0.1, flatShading: true });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.receiveShadow = true;
   scene.add(water);
@@ -107,6 +105,43 @@ export function createWorld(canvas, { lowPower = false } = {}) {
   const dummy = new THREE.Object3D();
   let island = null, layers = [], T = 0, dusk = 0, highlighted = null;
   let hotspots = [];
+  // current sky, light and sea colours; they ease toward the season's when it changes
+  let look = null, lookGoal = null;
+  const toLook = s => ({ day: colours(s.day), dusk: colours(s.dusk) });
+  const colours = o => Object.fromEntries(Object.entries(o).map(([k, hex]) => [k, new THREE.Color(hex)]));
+
+  // snow, petals or leaves, wrapping around in a box over the island
+  const FALL = { w: 120, h: 52 };
+  let falling = null;
+  function makeFalling(f, rand) {
+    if (falling) { scene.remove(falling.mesh); falling.mesh.material.dispose(); falling.mesh.dispose(); falling = null; }
+    if (!f || reduced) return;
+    const n = lowPower ? Math.round(f.count * 0.45) : f.count;
+    const mesh = new THREE.InstancedMesh(unitBox, new THREE.MeshBasicMaterial(), n);   // unlit: shaded flakes look grey against the sky
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    const c = new THREE.Color();
+    const bits = Array.from({ length: n }, (_, i) => {
+      mesh.setColorAt(i, c.set(f.colors[i % f.colors.length]));
+      return { x: (rand() - 0.5) * FALL.w, y: rand() * FALL.h, z: (rand() - 0.5) * FALL.w, v: 0.7 + rand() * 0.6, a: rand() * 6.3 };
+    });
+    scene.add(mesh);
+    falling = { ...f, mesh, bits };
+  }
+  function updateFalling(dt, t) {
+    const { mesh, bits, size, speed, sway } = falling;
+    bits.forEach((b, i) => {
+      b.y -= speed * b.v * dt;
+      if (b.y < WATER) b.y += FALL.h;
+      dummy.position.set(b.x + Math.sin(t * 0.7 * b.v + b.a) * sway, b.y, b.z + Math.cos(t * 0.5 * b.v + b.a) * sway);
+      dummy.rotation.set(t * b.v + b.a, b.a, t * 0.8 * b.v);
+      dummy.scale.set(...size);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    dummy.rotation.set(0, 0, 0);   // shared with place(), which never rotates
+    mesh.instanceMatrix.needsUpdate = true;
+  }
   const solid = new Uint8Array(N * N * MAXY);   // opaque voxels, for line-of-sight tests
 
   function makeSky(rand) {
@@ -143,7 +178,11 @@ export function createWorld(canvas, { lowPower = false } = {}) {
   const box = (x, y, z, rx, ry0, ry1, rz) =>
     new THREE.Box3(new THREE.Vector3(x - rx, y + ry0, z - rz), new THREE.Vector3(x + rx, y + ry1, z + rz));
 
-  function load(gen, seed) {
+  function load(gen, season) {
+    highlighted = null;
+    lookGoal = toLook(season);
+    look ??= toLook(season);
+    makeFalling(season.falling, mulberry32(season.seed));
     for (const l of layers) { scene.remove(l.mesh); l.mesh.dispose(); }
     island = gen;
     layers = [solidMat, clearMat].map((mat, m) => {
@@ -164,7 +203,7 @@ export function createWorld(canvas, { lowPower = false } = {}) {
       solid[((b.x + C) * N + (b.z + C)) * MAXY + b.y] = 1;
     }
     T = -0.6;
-    makeSky(mulberry32(seed ^ 0x9e3779b9));
+    makeSky(mulberry32(season.seed ^ 0x9e3779b9));
     const L = gen.landmarks;
     lantern.visible = false;
     if (L.lighthouse) {
@@ -221,12 +260,14 @@ export function createWorld(canvas, { lowPower = false } = {}) {
   const tmp = new THREE.Color();
   function setDusk(f) {
     dusk = f;
+    const DAY = look.day, DUSK = look.dusk;
     scene.background.lerpColors(DAY.sky, DUSK.sky, f);
     scene.fog.color.copy(scene.background);
     sun.color.lerpColors(DAY.sun, DUSK.sun, f);
     sun.intensity = 2.3 - f * 1.1;
     sun.position.set(60 - f * 30, 90 - f * 62, 35 + f * 30);
     hemi.color.lerpColors(DAY.hemi, DUSK.hemi, f);
+    hemi.groundColor.copy(DAY.ground);
     hemi.intensity = 1.1 - f * 0.35;
     waterMat.color.copy(tmp.lerpColors(DAY.sea, DUSK.sea, f));
   }
@@ -244,6 +285,7 @@ export function createWorld(canvas, { lowPower = false } = {}) {
       }
     }
     const t = now / 1000;
+    for (const time of ['day', 'dusk']) for (const k in look[time]) look[time][k].lerp(lookGoal[time][k], Math.min(1, dt * 2));
 
     const wp = THREE.MathUtils.clamp((T + 0.5) / (WATER * 0.26 + 1.6), 0, 1);
     water.position.y = THREE.MathUtils.lerp(-1, WATER - 0.12, 1 - Math.pow(1 - wp, 3));
@@ -265,6 +307,7 @@ export function createWorld(canvas, { lowPower = false } = {}) {
     }
     const forest = island.phases.find(p => p.label.startsWith('Growing'))?.end ?? 0;
     cloudMat.opacity = THREE.MathUtils.clamp((T - forest) / 3, 0, 0.92);
+    if (falling) { falling.mesh.visible = T > forest; if (falling.mesh.visible) updateFalling(dt, t); }
     clouds.rotation.y += dt * 0.012;
 
     // flag unfurls once the pole is up, then waves (more at the free edge)

@@ -1,11 +1,14 @@
 # Voxel portfolio
 
+**Live: https://quintusalp.github.io/voxel-portfolio/**
+
 A portfolio you explore: a voxel island builds itself, then you orbit, pan and zoom around it.
 Every repo pinned on the GitHub profile is a house with its name on a sign (roof colour = main language);
 click a house to open the repo. The lighthouse carries a **Profile** sign and opens the GitHub
 profile. The nav bar flies the camera to each place: About (lighthouse), Projects (village, with
 ◀ ▶ to step through houses), Skills (summit flag), Journey (pier and boat), Contact (mailbox).
-**Sunset** switches the time of day.
+The island follows the current season; the season button moves on to the next one, and **Sunset**
+switches the time of day.
 
 ## Run it
 
@@ -27,12 +30,15 @@ a token: the deploy uses the workflow's `GITHUB_TOKEN`, and locally run
 list is kept; with no pinned repos at all, `featured` in `content.js` picks the houses.
 The site rebuilds daily, so a newly pinned repo gets its house within a day.
 
-Every visit grows a new random island. It always has a house per project, the lighthouse,
-the flag on the summit, the pier and boat, and the mailbox: seeds that can't fit them all
-are skipped. Set `seed` in `content.js` to always show the same island, or add
-`?seed=1234` to the URL.
+There are four islands, one per season, each with its own shape and look. The visitor's date
+picks one (northern hemisphere: winter is December to February); add `?season=autumn` to the
+URL to open a given one. Shapes, colours, trees and falling snow, petals or leaves are all
+set in `src/island/seasons.js`.
 
 ## Deploy
+
+The live site is on GitHub Pages: every push to `main` deploys it, through
+`.github/workflows/deploy.yml`.
 
 `npm run build` writes a static site to `dist/`. Any static host works
 (GitHub Pages, Netlify, Vercel, Cloudflare Pages).
