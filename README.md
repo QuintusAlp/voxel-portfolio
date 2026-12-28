@@ -6,7 +6,7 @@ A portfolio you explore: a voxel island builds itself, then you orbit, pan and z
 Every repo pinned on the GitHub profile is a house with its name on a sign (roof colour = main language);
 click a house to open the repo. The lighthouse carries a **Profile** sign and opens the GitHub
 profile. The nav bar flies the camera to each place: About (lighthouse), Projects (village, with
-◀ ▶ to step through houses), Skills (summit flag), Journey (pier and boat), Contact (mailbox).
+◀ ▶ to step through houses), Contact (mailbox).
 The island follows the current season; the season button moves on to the next one, and **Sunset**
 switches the time of day.
 

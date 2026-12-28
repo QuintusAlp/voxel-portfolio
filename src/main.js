@@ -76,7 +76,7 @@ if (world) {
     if (LANDMARKS[h.kind]) return [{ h, ...LANDMARKS[h.kind], near: SIGN_RANGE }];
     return [];
   });
-  const NAV = { lighthouse: 'lighthouse', summit: 'summit', harbour: 'boat', mailbox: 'mailbox' };
+  const NAV = { lighthouse: 'lighthouse', mailbox: 'mailbox' };
   const targetOf = h => targets.find(t => t.h === h);
   function loadIsland() {
     const gen = islandOf(season);
